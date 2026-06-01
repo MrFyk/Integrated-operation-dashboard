@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>综合数据仪表盘</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #fff;
+        }
+        .dashboard { max-width: 1600px; margin: 0 auto; }
+        .header {
+            background: rgba(255,255,255,0.05);
+            padding: 24px 30px;
+            border-radius: 16px;
+            margin-bottom: 24px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .header h1 { font-size: 28px; font-weight: 600; margin-bottom: 8px; }
+        .header p { color: rgba(255,255,255,0.6); font-size: 14px; }
+        
+        .section {
+            margin-bottom: 32px;
+        }
+        .section-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            padding: 16px 20px;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.2), rgba(118, 75, 162, 0.2));
+            border-radius: 12px;
+            border-left: 4px solid #667eea;
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+        .kpi-card {
+            background: rgba(255,255,255,0.05);
+            padding: 24px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.3s ease;
+        }
+        .kpi-card:hover { transform: translateY(-3px); background: rgba(255,255,255,0.08); }
+        .kpi-icon { font-size: 28px; margin-bottom: 12px; }
+        .kpi-label { font-size: 13px; color: rgba(255,255,255,0.6); margin-bottom: 8px; }
+        .kpi-value { font-size: 36px; font-weight: 700; color: #fff; margin-bottom: 8px; }
+        .kpi-change { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+        .kpi-change.up, .kpi-change.positive { color: #10b981; }
+        .kpi-change.down, .kpi-change.negative { color: #ef4444; }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+        .charts-grid.three-col { grid-template-columns: repeat(3, 1fr); }
+
+        .chart-card {
+            background: rgba(255,255,255,0.05);
+            padding: 24px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .chart-card.full-width { grid-column: 1 / -1; }
+        .chart-card.half-width { grid-column: span 2; }
+
+        .chart-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .chart-container { position: relative; height: 260px; }
+        .chart-container.large { height: 320px; }
+        .chart-container.wide { height: 280px; }
+
+        .stats-table { width: 100%; border-collapse: collapse; }
+        .stats-table th, .stats-table td {
+            padding: 14px 12px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+        }
+        .stats-table th {
+            background: rgba(255,255,255,0.05);
+            font-weight: 600;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: rgba(255,255,255,0.7);
+        }
+        .stats-table td { color: rgba(255,255,255,0.9); font-size: 14px; }
+        .stats-table tr:hover td { background: rgba(255,255,255,0.05); }
+
+        .rank-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            font-weight: 600;
+            font-size: 13px;
+            margin-right: 10px;
+        }
+        .rank-badge.gold { background: linear-gradient(135deg, #f6d365, #fda085); color: white; }
+        .rank-badge.silver { background: linear-gradient(135deg, #d4d4d4, #a3a3a3); color: white; }
+        .rank-badge.bronze { background: linear-gradient(135deg, #d97706, #92400e); color: white; }
+        .rank-badge.normal { background: rgba(255,255,255,0.2); color: rgba(255,255,255,0.8); }
+
+        .user-info { display: flex; align-items: center; }
+        .user-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            margin-right: 10px;
+            font-size: 14px;
+        }
+
+        .stat-value { font-weight: 600; color: #fff; }
+        .stat-trend {
+            font-size: 12px;
+            padding: 3px 8px;
+            border-radius: 12px;
+            display: inline-block;
+        }
+        .stat-trend.up { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .stat-trend.down { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .status-badge.pending { background: #f59e0b; color: #fff; }
+        .status-badge.processing { background: #3b82f6; color: #fff; }
+        .status-badge.resolved { background: #10b981; color: #fff; }
+        .status-badge.closed { background: #6b7280; color: #fff; }
+
+        .type-badge {
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        .type-badge.error { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+        .type-badge.exception { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+        .type-badge.data { background: rgba(139, 92, 246, 0.2); color: #a78bfa; }
+        .type-badge.suggestion { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+        .type-badge.question { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+
+        .system-tag {
+            display: inline-block;
+            padding: 4px 10px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            font-size: 12px;
+            color: rgba(255,255,255,0.8);
+        }
+
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: rgba(255,255,255,0.5);
+            font-size: 13px;
+            margin-top: 24px;
+        }
+
+        @media (max-width: 1200px) {
+            .charts-grid, .charts-grid.three-col { grid-template-columns: repeat(2, 1fr); }
+            .chart-card.half-width { grid-column: span 2; }
+        }
+        @media (max-width: 768px) {
+            .charts-grid, .charts-grid.three-col { grid-template-columns: 1fr; }
+            .chart-card.half-width { grid-column: span 1; }
+            .kpi-value { font-size: 28px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <div class="header">
+            <h1>📊 综合数据仪表盘</h1>
+            <p>系统使用人员指标 · 用户反馈工单管理 · 数据更新时间：<span id="updateTime"></span></p>
+        </div>
+
+        <div class="section">
+            <div class="section-title">👥 系统使用人员指标</div>
+            
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">👤</div>
+                    <div class="kpi-label">总用户数</div>
+                    <div class="kpi-value" id="totalUsers">--</div>
+                    <div class="kpi-change up"><span>📈</span> 较上月 <span id="userGrowth">--</span></div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">✨</div>
+                    <div class="kpi-label">今日活跃用户</div>
+                    <div class="kpi-value" id="todayActive">--</div>
+                    <div class="kpi-change up"><span>📈</span> 较昨日 <span id="dailyGrowth">--</span></div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">🔢</div>
+                    <div class="kpi-label">本月操作次数</div>
+                    <div class="kpi-value" id="monthlyOps">--</div>
+                    <div class="kpi-change up"><span>📈</span> 较上月 <span id="opsGrowth">--</span></div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">🔐</div>
+                    <div class="kpi-label">登录成功率</div>
+                    <div class="kpi-value" id="loginRate">--</div>
+                    <div class="kpi-change up"><span>✓</span> 本月统计</div>
+                </div>
+            </div>
+
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <div class="chart-title">📈 活跃用户趋势（近30天）</div>
+                    <div class="chart-container large">
+                        <canvas id="activeUserChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">📊 操作次数趋势（近30天）</div>
+                    <div class="chart-container large">
+                        <canvas id="operationChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">🏆 用户活跃度 Top 10</div>
+                    <div class="chart-container wide">
+                        <canvas id="rankingChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">📦 业务模块使用分布</div>
+                    <div class="chart-container wide">
+                        <canvas id="moduleChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">🏢 部门操作量排名</div>
+                    <div class="chart-container wide">
+                        <canvas id="deptOpsChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">👥 部门用户数分布</div>
+                    <div class="chart-container wide">
+                        <canvas id="deptUsersChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chart-card full-width">
+                <div class="chart-title">📋 详细用户活跃度统计</div>
+                <table class="stats-table">
+                    <thead>
+                        <tr>
+                            <th>排名</th>
+                            <th>用户</th>
+                            <th>部门</th>
+                            <th>操作次数</th>
+                            <th>登录次数</th>
+                            <th>最后操作时间</th>
+                            <th>使用模块数</th>
+                            <th>活跃趋势</th>
+                        </tr>
+                    </thead>
+                    <tbody id="userStatsBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">📋 用户反馈工单管理</div>
+            
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">📝</div>
+                    <div class="kpi-label">总提单数（本月）</div>
+                    <div class="kpi-value" id="totalTickets">--</div>
+                    <div class="kpi-change up"><span>📈</span> 较上月 +18.5%</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">⚙️</div>
+                    <div class="kpi-label">处理中单</div>
+                    <div class="kpi-value" id="processing">--</div>
+                    <div class="kpi-change up"><span>⏳</span> <span id="processingUsers">--</span>人正在处理</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">✅</div>
+                    <div class="kpi-label">已完成单</div>
+                    <div class="kpi-value" id="resolved">--</div>
+                    <div class="kpi-change up"><span>✓</span> 完成率 <span id="resolveRate">--</span></div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">🔒</div>
+                    <div class="kpi-label">已关闭单</div>
+                    <div class="kpi-value" id="closed">--</div>
+                    <div class="kpi-change up"><span>📊</span> 关闭率 <span id="closeRate">--</span></div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">⏱️</div>
+                    <div class="kpi-label">平均处理时长</div>
+                    <div class="kpi-value" id="avgTime">--</div>
+                    <div class="kpi-change down"><span>⚡</span> 较上月 <span id="timeChange">--</span></div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">🌟</div>
+                    <div class="kpi-label">用户满意度</div>
+                    <div class="kpi-value" id="satisfaction">--</div>
+                    <div class="kpi-change up"><span>👍</span> 较上月 <span id="satisfactionChange">--</span></div>
+                </div>
+            </div>
+
+            <div class="charts-grid three-col">
+                <div class="chart-card">
+                    <div class="chart-title">📊 工单状态分布</div>
+                    <div class="chart-container">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">🏷️ 问题类型分布</div>
+                    <div class="chart-container">
+                        <canvas id="typeChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">📈 工单趋势（近7天）</div>
+                    <div class="chart-container">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card half-width">
+                    <div class="chart-title">🏢 各系统工单量统计</div>
+                    <div class="chart-container large">
+                        <canvas id="systemChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">👤 处理人工作量排行</div>
+                    <div class="chart-container">
+                        <canvas id="handlerChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chart-card full-width">
+                <div class="chart-title">📋 工单列表（最近15条）</div>
+                <table class="stats-table">
+                    <thead>
+                        <tr>
+                            <th>工单编号</th>
+                            <th>系统名称</th>
+                            <th>功能名称</th>
+                            <th>问题类型</th>
+                            <th>反馈人</th>
+                            <th>状态</th>
+                            <th>创建时间</th>
+                            <th>处理进度</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ticketList"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="footer">
+            综合数据仪表盘 · 系统使用人员指标 + 用户反馈工单管理 · 数据仅供参考
+        </div>
+    </div>
+
+    <script>
+        const usageData = {
+            totalUsers: 268, userGrowth: "+15.8%", todayActive: 156, dailyGrowth: "+28.6%",
+            monthlyOps: 45892, opsGrowth: "+22.4%", loginRate: "96.8%",
+            activeUsers: [98,112,105,128,135,142,156,148,165,178,185,192,188,198,205,198,215,208,225,218,235,228,245,238,256,248,268,258,278,292],
+            operations: [1250,1380,1320,1580,1650,1820,1950,1880,2100,2280,2350,2520,2450,2680,2820,2750,2980,2850,3120,3050,3280,3180,3450,3320,3580,3420,3780,3650,3920,4156],
+            dates: Array.from({length:30},(_,i)=>{const d=new Date();d.setDate(d.getDate()-(29-i));return `${d.getMonth()+1}/${d.getDate()}`;}),
+            userRanking: [
+                {name:"张伟",code:"U001",dept:"技术研发部",ops:3856,logins:286,lastActive:"2026-06-01 16:45",modules:12,trend:"+18%"},
+                {name:"李娜",code:"U002",dept:"产品设计部",ops:3524,logins:268,lastActive:"2026-06-01 16:32",modules:10,trend:"+15%"},
+                {name:"王强",code:"U003",dept:"运营管理部",ops:3289,logins:245,lastActive:"2026-06-01 16:18",modules:9,trend:"+12%"},
+                {name:"赵敏",code:"U004",dept:"市场营销部",ops:2956,logins:228,lastActive:"2026-06-01 15:56",modules:8,trend:"+25%"},
+                {name:"刘洋",code:"U005",dept:"技术研发部",ops:2834,logins:215,lastActive:"2026-06-01 15:42",modules:11,trend:"+8%"},
+                {name:"陈静",code:"U006",dept:"财务管理部",ops:2568,logins:198,lastActive:"2026-06-01 15:28",modules:7,trend:"+22%"},
+                {name:"杨帆",code:"U007",dept:"人力资源部",ops:2345,logins:185,lastActive:"2026-06-01 14:55",modules:6,trend:"+14%"},
+                {name:"周涛",code:"U008",dept:"技术研发部",ops:2189,logins:172,lastActive:"2026-06-01 14:38",modules:10,trend:"+5%"},
+                {name:"吴霞",code:"U009",dept:"客户服务部",ops:2034,logins:165,lastActive:"2026-06-01 14:22",modules:8,trend:"+28%"},
+                {name:"郑鑫",code:"U010",dept:"运营管理部",ops:1896,logins:152,lastActive:"2026-06-01 14:05",modules:7,trend:"+10%"},
+                {name:"孙丽",code:"U011",dept:"产品设计部",ops:1756,logins:142,lastActive:"2026-06-01 13:48",modules:9,trend:"+18%"},
+                {name:"马超",code:"U012",dept:"技术研发部",ops:1623,logins:135,lastActive:"2026-06-01 13:32",modules:11,trend:"+6%"}
+            ],
+            departments: [
+                {name:"技术研发部",users:86,ops:12856,color:"#667eea"},
+                {name:"运营管理部",users:52,ops:8562,color:"#764ba2"},
+                {name:"产品设计部",users:38,ops:5689,color:"#f093fb"},
+                {name:"市场营销部",users:35,ops:4235,color:"#4facfe"},
+                {name:"财务管理部",users:28,ops:3658,color:"#43e97b"},
+                {name:"人力资源部",users:18,ops:2896,color:"#fa709a"},
+                {name:"客户服务部",users:11,ops:1856,color:"#38b2ac"}
+            ],
+            modules: [
+                {name:"订单管理",value:28,color:"#667eea"},
+                {name:"采购管理",value:22,color:"#764ba2"},
+                {name:"库存管理",value:18,color:"#f093fb"},
+                {name:"数据分析报表",value:15,color:"#4facfe"},
+                {name:"客户管理",value:12,color:"#43e97b"},
+                {name:"系统设置",value:5,color:"#fa709a"}
+            ],
+            loginSuccess:2586,loginFail:86,
+            timeDistribution:{labels:["00-04","04-08","08-12","12-16","16-20","20-24"],data:[28,56,486,568,725,198]}
+        };
+
+        const ticketData = {
+            totalTickets:485,processing:68,resolved:398,closed:425,avgTime:"3.8h",satisfaction:"96.2%",
+            processingUsers:"6",resolveRate:"82.1%",closeRate:"87.6%",timeChange:"-1.2h",satisfactionChange:"+2.5%",
+            statusDistribution:[
+                {name:"待处理",value:48,color:"#f59e0b"},
+                {name:"处理中",value:68,color:"#3b82f6"},
+                {name:"已完成",value:398,color:"#10b981"},
+                {name:"已关闭",value:425,color:"#6b7280"}
+            ],
+            typeDistribution:[
+                {name:"功能建议",value:168,color:"#3b82f6"},
+                {name:"功能异常",value:125,color:"#f59e0b"},
+                {name:"系统报错",value:86,color:"#ef4444"},
+                {name:"数据错误",value:58,color:"#8b5cf6"},
+                {name:"使用咨询",value:48,color:"#10b981"}
+            ],
+            trendData:{
+                labels:["6/25","6/26","6/27","6/28","6/29","6/30","7/1"],
+                submit:[68,72,85,78,96,88,98],
+                resolve:[62,68,78,82,88,92,95]
+            },
+            systemData:[
+                {name:"物资设备管理系统",tickets:156,color:"#667eea"},
+                {name:"采购管理系统",tickets:98,color:"#764ba2"},
+                {name:"销售管理系统",tickets:82,color:"#f093fb"},
+                {name:"财务管理系统",tickets:68,color:"#4facfe"},
+                {name:"人力资源系统",tickets:48,color:"#43e97b"},
+                {name:"客户关系系统",tickets:33,color:"#fa709a"}
+            ],
+            handlerData:[
+                {name:"张明华",count:86},
+                {name:"李晓峰",count:72},
+                {name:"王建国",count:65},
+                {name:"刘志远",count:58},
+                {name:"陈晓东",count:52},
+                {name:"杨海涛",count:45}
+            ],
+            ticketList:[
+                {id:"TK20260601045",system:"物资设备管理系统",func:"设备入库管理",type:"功能建议",person:"张伟",status:"processing",time:"2026-06-01 16:28",progress:"75%"},
+                {id:"TK20260601044",system:"采购管理系统",func:"供应商档案管理",type:"数据错误",person:"李娜",status:"processing",time:"2026-06-01 16:15",progress:"45%"},
+                {id:"TK20260601043",system:"销售管理系统",func:"订单查询统计",type:"系统报错",person:"王强",status:"pending",time:"2026-06-01 16:02",progress:"0%"},
+                {id:"TK20260601042",system:"财务管理系统",func:"财务报表导出",type:"使用咨询",person:"赵敏",status:"resolved",time:"2026-06-01 15:48",progress:"100%"},
+                {id:"TK20260601041",system:"物资设备管理系统",func:"设备维修登记",type:"功能异常",person:"刘洋",status:"resolved",time:"2026-06-01 15:32",progress:"100%"},
+                {id:"TK20260601040",system:"人力资源系统",func:"员工考勤查询",type:"功能建议",person:"陈静",status:"resolved",time:"2026-06-01 15:18",progress:"100%"},
+                {id:"TK20260601039",system:"客户关系系统",func:"客户信息管理",type:"数据错误",person:"杨帆",status:"processing",time:"2026-06-01 14:56",progress:"85%"},
+                {id:"TK20260601038",system:"采购管理系统",func:"采购订单审批",type:"系统报错",person:"周涛",status:"pending",time:"2026-06-01 14:42",progress:"0%"},
+                {id:"TK20260601037",system:"销售管理系统",func:"销售数据统计",type:"功能建议",person:"吴霞",status:"resolved",time:"2026-06-01 14:28",progress:"100%"},
+                {id:"TK20260601036",system:"财务管理系统",func:"费用报销管理",type:"功能异常",person:"郑鑫",status:"resolved",time:"2026-06-01 14:12",progress:"100%"},
+                {id:"TK20260601035",system:"物资设备管理系统",func:"库存盘点",type:"使用咨询",person:"孙丽",status:"processing",time:"2026-06-01 13:58",progress:"60%"},
+                {id:"TK20260601034",system:"人力资源系统",func:"员工信息管理",type:"功能建议",person:"马超",status:"closed",time:"2026-06-01 13:45",progress:"100%"},
+                {id:"TK20260601033",system:"客户关系系统",func:"售后服务管理",type:"功能异常",person:"黄丽",status:"resolved",time:"2026-06-01 13:32",progress:"100%"},
+                {id:"TK20260601032",system:"采购管理系统",func:"采购合同管理",type:"系统报错",person:"林涛",status:"processing",time:"2026-06-01 13:18",progress:"35%"},
+                {id:"TK20260601031",system:"销售管理系统",func:"客户订单管理",type:"数据错误",person:"高峰",status:"pending",time:"2026-06-01 13:05",progress:"0%"}
+            ]
+        };
+
+        document.getElementById("updateTime").textContent = new Date().toLocaleString("zh-CN");
+
+        document.getElementById("totalUsers").textContent = usageData.totalUsers;
+        document.getElementById("userGrowth").textContent = usageData.userGrowth;
+        document.getElementById("todayActive").textContent = usageData.todayActive;
+        document.getElementById("dailyGrowth").textContent = usageData.dailyGrowth;
+        document.getElementById("monthlyOps").textContent = usageData.monthlyOps.toLocaleString();
+        document.getElementById("opsGrowth").textContent = usageData.opsGrowth;
+        document.getElementById("loginRate").textContent = usageData.loginRate;
+
+        document.getElementById("totalTickets").textContent = ticketData.totalTickets;
+        document.getElementById("processing").textContent = ticketData.processing;
+        document.getElementById("processingUsers").textContent = ticketData.processingUsers;
+        document.getElementById("resolved").textContent = ticketData.resolved;
+        document.getElementById("resolveRate").textContent = ticketData.resolveRate;
+        document.getElementById("closed").textContent = ticketData.closed;
+        document.getElementById("closeRate").textContent = ticketData.closeRate;
+        document.getElementById("avgTime").textContent = ticketData.avgTime;
+        document.getElementById("timeChange").textContent = ticketData.timeChange;
+        document.getElementById("satisfaction").textContent = ticketData.satisfaction;
+        document.getElementById("satisfactionChange").textContent = ticketData.satisfactionChange;
+
+        new Chart(document.getElementById("activeUserChart").getContext("2d"),{
+            type:"line",
+            data:{
+                labels:usageData.dates,
+                datasets:[{
+                    label:"活跃用户数",
+                    data:usageData.activeUsers,
+                    borderColor:"#667eea",
+                    backgroundColor:"rgba(102,126,234,0.1)",
+                    fill:true,
+                    tension:0.4
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins:{legend:{display:false}},
+                scales:{
+                    y:{beginAtZero:true,grid:{color:"rgba(255,255,255,0.05)"}},
+                    x:{grid:{display:false}}
+                }
+            }
+        });
+
+        new Chart(document.getElementById("operationChart").getContext("2d"),{
+            type:"bar",
+            data:{
+                labels:usageData.dates,
+                datasets:[{
+                    label:"操作次数",
+                    data:usageData.operations,
+                    backgroundColor:"rgba(118,75,162,0.8)",
+                    borderRadius:4
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins:{legend:{display:false}},
+                scales:{
+                    y:{beginAtZero:true,grid:{color:"rgba(255,255,255,0.05)"}},
+                    x:{grid:{display:false}}
+                }
+            }
+        });
+
+        new Chart(document.getElementById("rankingChart").getContext("2d"),{
+            type:"bar",
+            data:{
+                labels:usageData.userRanking.map(u=>u.name),
+                datasets:[{
+                    data:usageData.userRanking.map(u=>u.ops),
+                    backgroundColor:[
+                        "rgba(246,211,101,0.9)",
+                        "rgba(180,180,180,0.9)",
+                        "rgba(205,127,50,0.9)",
+                        ...Array(9).fill("rgba(102,126,234,0.7)")
+                    ],
+                    borderRadius:6
+                }]
+            },
+            options:{
+                indexAxis:"y",
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins:{legend:{display:false}},
+                scales:{
+                    x:{beginAtZero:true,grid:{color:"rgba(255,255,255,0.05)"}},
+                    y:{grid:{display:false}}
+                }
+            }
+        });
+
+        new Chart(document.getElementById("moduleChart").getContext("2d"),{
+            type:"doughnut",
+            data:{
+                labels:usageData.modules.map(m=>m.name),
+                datasets:[{
+                    data:usageData.modules.map(m=>m.value),
+                    backgroundColor:usageData.modules.map(m=>m.color),
+                    borderWidth:0
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                cutout:"60%",
+                plugins:{
+                    legend:{
+                        position:"right",
+                        labels:{padding:15,usePointStyle:true,font:{size:12}}
+                    }
+                }
+            }
+        });
+
+        new Chart(document.getElementById("deptOpsChart").getContext("2d"),{
+            type:"bar",
+            data:{
+                labels:usageData.departments.map(d=>d.name),
+                datasets:[{
+                    data:usageData.departments.map(d=>d.ops),
+                    backgroundColor:usageData.departments.map(d=>d.color),
+                    borderRadius:6
+                }]
+            },
+            options:{
+                indexAxis:"y",
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins:{legend:{display:false}},
+                scales:{
+                    x:{beginAtZero:true,grid:{color:"rgba(255,255,255,0.05)"}},
+                    y:{grid:{display:false}}
+                }
+            }
+        });
+
+        new Chart(document.getElementById("deptUsersChart").getContext("2d"),{
+            type:"doughnut",
+            data:{
+                labels:usageData.departments.map(d=>d.name+" ("+d.users+"人)"),
+                datasets:[{
+                    data:usageData.departments.map(d=>d.users),
+                    backgroundColor:usageData.departments.map(d=>d.color),
+                    borderWidth:0
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                cutout:"60%",
+                plugins:{
+                    legend:{
+                        position:"right",
+                        labels:{padding:15,usePointStyle:true,font:{size:12}}
+                    }
+                }
+            }
+        });
+
+        new Chart(document.getElementById("statusChart").getContext("2d"),{
+            type:"pie",
+            data:{
+                labels:ticketData.statusDistribution.map(s=>s.name),
+                datasets:[{
+                    data:ticketData.statusDistribution.map(s=>s.value),
+                    backgroundColor:ticketData.statusDistribution.map(s=>s.color),
+                    borderWidth:0
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins:{
+                    legend:{
+                        position:"bottom",
+                        labels:{padding:15,usePointStyle:true,font:{size:11}}
+                    }
+                }
+            }
+        });
+
+        new Chart(document.getElementById("typeChart").getContext("2d"),{
+            type:"doughnut",
+            data:{
+                labels:ticketData.typeDistribution.map(t=>t.name),
+                datasets:[{
+                    data:ticketData.typeDistribution.map(t=>t.value),
+                    backgroundColor:ticketData.typeDistribution.map(t=>t.color),
+                    borderWidth:0
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                cutout:"60%",
+                plugins:{
+                    legend:{
+                        position:"right",
+                        labels:{padding:10,usePointStyle:true,font:{size:10}}
+                    }
+                }
+            }
+        });
+
+        new Chart(document.getElementById("trendChart").getContext("2d"),{
+            type:"line",
+            data:{
+                labels:ticketData.trendData.labels,
+                datasets:[
+                    {
+                        label:"提单数",
+                        data:ticketData.trendData.submit,
+                        borderColor:"#667eea",
+                        backgroundColor:"rgba(102,126,234,0.1)",
+                        fill:true,
+                        tension:0.4
+                    },
+                    {
+                        label:"完成数",
+                        data:ticketData.trendData.resolve,
+                        borderColor:"#10b981",
+                        backgroundColor:"rgba(16,185,129,0.1)",
+                        fill:true,
+                        tension:0.4
+                    }
+                ]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins:{
+                    legend:{
+                        position:"bottom",
+                        labels:{padding:15,usePointStyle:true,font:{size:11}}
+                    }
+                },
+                scales:{
+                    y:{beginAtZero:true,grid:{color:"rgba(255,255,255,0.05)"}},
+                    x:{grid:{display:false}}
+                }
+            }
+        });
+
+        new Chart(document.getElementById("systemChart").getContext("2d"),{
+            type:"bar",
+            data:{
+                labels:ticketData.systemData.map(s=>s.name),
+                datasets:[{
+                    data:ticketData.systemData.map(s=>s.tickets),
+                    backgroundColor:ticketData.systemData.map(s=>s.color),
+                    borderRadius:6
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins:{legend:{display:false}},
+                scales:{
+                    y:{beginAtZero:true,grid:{color:"rgba(255,255,255,0.05)"}},
+                    x:{grid:{display:false}}
+                }
+            }
+        });
+
+        new Chart(document.getElementById("handlerChart").getContext("2d"),{
+            type:"bar",
+            data:{
+                labels:ticketData.handlerData.map(h=>h.name),
+                datasets:[{
+                    data:ticketData.handlerData.map(h=>h.count),
+                    backgroundColor:"#667eea",
+                    borderRadius:4
+                }]
+            },
+            options:{
+                indexAxis:"y",
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins:{legend:{display:false}},
+                scales:{
+                    x:{beginAtZero:true,grid:{color:"rgba(255,255,255,0.05)"}},
+                    y:{grid:{display:false}}
+                }
+            }
+        });
+
+        const userTbody = document.getElementById("userStatsBody");
+        usageData.userRanking.forEach((user,index)=>{
+            const rankClass=index===0?"gold":index===1?"silver":index===2?"bronze":"normal";
+            const trendClass=user.trend.startsWith("+")?"up":"down";
+            userTbody.innerHTML+=`<tr><td><span class="rank-badge ${rankClass}">${index+1}</span></td><td><div class="user-info"><div class="user-avatar">${user.name[0]}</div><div><div style="font-weight:600;">${user.name}</div><div style="font-size:12px;color:rgba(255,255,255,0.6);">${user.code}</div></div></div></td><td>${user.dept}</td><td class="stat-value">${user.ops.toLocaleString()}</td><td class="stat-value">${user.logins}</td><td>${user.lastActive}</td><td>${user.modules}个模块</td><td><span class="stat-trend ${trendClass}">${user.trend}</span></td></tr>`;
+        });
+
+        const typeMap={
+            "系统报错":"error",
+            "功能异常":"exception",
+            "数据错误":"data",
+            "功能建议":"suggestion",
+            "使用咨询":"question"
+        };
+        const statusMap={
+            "pending":{label:"待处理",class:"pending"},
+            "processing":{label:"处理中",class:"processing"},
+            "resolved":{label:"已完成",class:"resolved"},
+            "closed":{label:"已关闭",class:"closed"}
+        };
+        const ticketTbody=document.getElementById("ticketList");
+        ticketData.ticketList.forEach(ticket=>{
+            ticketTbody.innerHTML+=`<tr><td style="font-weight:600;">${ticket.id}</td><td><span class="system-tag">${ticket.system}</span></td><td>${ticket.func}</td><td><span class="type-badge ${typeMap[ticket.type]}">${ticket.type}</span></td><td>${ticket.person}</td><td><span class="status-badge ${statusMap[ticket.status].class}">${statusMap[ticket.status].label}</span></td><td>${ticket.time}</td><td><div style="width:100px;height:6px;background:rgba(255,255,255,0.2);border-radius:3px;overflow:hidden;"><div style="height:100%;background:#10b981;width:${ticket.progress};border-radius:3px;"></div></div><span style="font-size:12px;color:rgba(255,255,255,0.6);margin-left:8px;">${ticket.progress}</span></td></tr>`;
+        });
+    </script>
+</body>
+</html>
